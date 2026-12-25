@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XOXO Game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #111827; color: #f9fafb; font-family: system-ui, sans-serif; padding: 16px;
+  }
+  main { width: 100%; max-width: 360px; text-align: center; }
+  h1 { margin-bottom: 16px; letter-spacing: 4px; }
+  .row { display: flex; gap: 8px; margin-bottom: 16px; }
+  button {
+    border: 0; border-radius: 10px; background: #1f2937; color: inherit;
+    font: inherit; cursor: pointer;
+  }
+  .row button { flex: 1; padding: 10px; }
+  .row button.active { background: #4f46e5; }
+  .score { display: flex; justify-content: space-between; margin-bottom: 12px; }
+  #status { min-height: 1.5em; margin-bottom: 12px; font-size: 1.2rem; }
+  #board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+  .cell { aspect-ratio: 1; font-size: 3.5rem; font-weight: 700; }
+  .cell:hover:empty { background: #374151; }
+  .x { color: #38bdf8; }
+  .o { color: #fb7185; }
+  .win { background: #065f46 !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>XOXO</h1>
+
+  <div class="row">
+    <button id="pvp" class="active">2 Players</button>
+    <button id="cpu">vs Computer</button>
+  </div>
+
+  <div class="score">
+    <span class="x">X: <b id="sx">0</b></span>
+    <span>Draws: <b id="sd">0</b></span>
+    <span class="o">O: <b id="so">0</b></span>
+  </div>
+
+  <p id="status" aria-live="polite"></p>
+  <div id="board"></div>
+
+  <div class="row">
+    <button id="restart">New Round</button>
+    <button id="reset">Reset Score</button>
+  </div>
+</main>
+
+<script>
+  const WINS = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  const $ = id => document.getElementById(id);
+  let board, turn, over, timer, vsCpu = false;
+  let score = { X: 0, O: 0, D: 0 };
+
+  const cells = Array.from({ length: 9 }, (_, i) => {
+    const b = document.createElement('button');
+    b.addEventListener('click', () => {
+      if (vsCpu && turn === 'O') return;   // wait for the computer
+      play(i);
+    });
+    $('board').appendChild(b);
+    return b;
+  });
+
+  const winLine = b => WINS.find(([a, c, d]) => b[a] && b[a] === b[c] && b[a] === b[d]);
+
+  function newRound() {
+    clearTimeout(timer);
+    board = Array(9).fill('');
+    turn = 'X';
+    over = false;
+    cells.forEach((c, i) => {
+      c.textContent = '';
+      c.className = 'cell';
+      c.setAttribute('aria-label', 'Cell ' + (i + 1));
+    });
+    $('status').textContent = "X's turn";
+  }
+
+  function play(i) {
+    if (over || board[i]) return;
+    board[i] = turn;
+    cells[i].textContent = turn;
+    cells[i].classList.add(turn.toLowerCase());
+    cells[i].setAttribute('aria-label', 'Cell ' + (i + 1) + ': ' + turn);
+
+    const line = winLine(board);
+    if (line) {
+      line.forEach(n => cells[n].classList.add('win'));
+      return finish(turn, turn + ' wins! 🎉');
+    }
+    if (board.every(Boolean)) return finish('D', "It's a draw!");
+
+    turn = turn === 'X' ? 'O' : 'X';
+    $('status').textContent = turn + "'s turn";
+    if (vsCpu && turn === 'O') timer = setTimeout(cpuMove, 400);
+  }
+
+  function finish(key, message) {
+    over = true;
+    score[key]++;
+    $('status').textContent = message;
+    showScore();
+  }
+
+  function showScore() {
+    $('sx').textContent = score.X;
+    $('so').textContent = score.O;
+    $('sd').textContent = score.D;
+  }
+
+  // Minimax: positive is good for O (computer), negative is good for X
+  function minimax(b, player, depth) {
+    if (winLine(b)) return player === 'O' ? depth - 10 : 10 - depth;
+    if (b.every(Boolean)) return 0;
+    const results = [];
+    for (let i = 0; i < 9; i++) {
+      if (b[i]) continue;
+      b[i] = player;
+      results.push(minimax(b, player === 'O' ? 'X' : 'O', depth + 1));
+      b[i] = '';
+    }
+    return player === 'O' ? Math.max(...results) : Math.min(...results);
+  }
+
+  function cpuMove() {
+    let best = -Infinity, move;
+    for (let i = 0; i < 9; i++) {
+      if (board[i]) continue;
+      board[i] = 'O';
+      const value = minimax(board, 'X', 1);
+      board[i] = '';
+      if (value > best) { best = value; move = i; }
+    }
+    play(move);
+  }
+
+  function resetScore() {
+    score = { X: 0, O: 0, D: 0 };
+    showScore();
+    newRound();
+  }
+
+  function setMode(cpu) {
+    vsCpu = cpu;
+    $('cpu').classList.toggle('active', cpu);
+    $('pvp').classList.toggle('active', !cpu);
+    resetScore();
+  }
+
+  $('pvp').onclick = () => setMode(false);
+  $('cpu').onclick = () => setMode(true);
+  $('restart').onclick = newRound;
+  $('reset').onclick = resetScore;
+
+  newRound();
+</script>
+</body>
+</html>
